@@ -1,0 +1,113 @@
+// Comptime-typed Kafka record codecs over std/json and github.com/fincore-lang/protobuf.
+// Pure encode/decode helpers are Layer-2 provably total with zero heap allocations
+// and zero unsafe; TCP produce helpers inherit `with Div` from Client.Produce.
+package kafka
+
+import (
+	"std/json"
+	pb "github.com/fincore-lang/protobuf"
+)
+
+const MaxTypedPayload usize = 8192
+
+// EncodeJSONRecord serializes any tagged struct `*T` as JSON into `dst`.
+func EncodeJSONRecord[T any](v const *T, dst []byte) (usize, error) {
+	var b json.Builder[MaxTypedPayload]
+	json.MarshalStruct[T, MaxTypedPayload](&b, v)
+	if b.Overflowed() {
+		return 0, ErrArenaFull
+	}
+	raw := b.Bytes()
+	if len(raw) > len(dst) {
+		return 0, ErrArenaFull
+	}
+	for i := usize(0); i < len(raw); i++ {
+		dst[i] = raw[i]
+	}
+	return len(raw), nil
+}
+
+// DecodeJSONRecord parses a JSON Kafka record payload into `*T`.
+func DecodeJSONRecord[T any](raw const []byte, dst *T) error {
+	return json.UnmarshalStruct[T](raw, dst)
+}
+
+// EncodeProtoRecord serializes any Protobuf v2/v3 struct `*T` into `dst`.
+func EncodeProtoRecord[T any](v const *T, dst []byte) (usize, error) {
+	return pb.Encode[T](v, dst)
+}
+
+// DecodeProtoRecord parses a binary Protobuf v2/v3 Kafka record payload into `*T`.
+func DecodeProtoRecord[T any](raw const []byte, dst *T) error {
+	return pb.Decode[T](raw, dst)
+}
+
+// DecodeFetchedJSON decodes a fetched record's value slice inside `rxBody` as JSON into `*T`.
+func DecodeFetchedJSON[T any](rxBody const []byte, rec FetchedRecord, dst *T) error {
+	vStart := usize(rec.ValOff)
+	vEnd := vStart + usize(rec.ValLen)
+	if vEnd > len(rxBody) {
+		return ErrParse
+	}
+	return json.UnmarshalStruct[T](rxBody[vStart:vEnd], dst)
+}
+
+// DecodeFetchedProto decodes a fetched record's value slice inside `rxBody` as Protobuf into `*T`.
+func DecodeFetchedProto[T any](rxBody const []byte, rec FetchedRecord, dst *T) error {
+	vStart := usize(rec.ValOff)
+	vEnd := vStart + usize(rec.ValLen)
+	if vEnd > len(rxBody) {
+		return ErrParse
+	}
+	return pb.Decode[T](rxBody[vStart:vEnd], dst)
+}
+
+// EncodeProduceJSONReq encodes a JSON-serialized struct `*T` into a Kafka Produce v3 frame.
+func EncodeProduceJSONReq[T any](dst []byte, corrID i32, clientID string, topic string, partition i32, key const []byte, val const *T) (usize, error) {
+	var payload [MaxTypedPayload]byte
+	pn, err := EncodeJSONRecord[T](val, payload[:])
+	if err != nil {
+		return 0, err
+	}
+	n := EncodeProduceReq(dst, corrID, clientID, topic, partition, key, payload[:pn])
+	if n == 0 {
+		return 0, ErrArenaFull
+	}
+	return n, nil
+}
+
+// EncodeProduceProtoReq encodes a Protobuf v2/v3 struct `*T` into a Kafka Produce v3 frame.
+func EncodeProduceProtoReq[T any](dst []byte, corrID i32, clientID string, topic string, partition i32, key const []byte, val const *T) (usize, error) {
+	var payload [MaxTypedPayload]byte
+	pn, err := EncodeProtoRecord[T](val, payload[:])
+	if err != nil {
+		return 0, err
+	}
+	n := EncodeProduceReq(dst, corrID, clientID, topic, partition, key, payload[:pn])
+	if n == 0 {
+		return 0, ErrArenaFull
+	}
+	return n, nil
+}
+
+// ProduceJSON serializes `*T` as JSON and sends it as a KIP-98 RecordBatch v2 message over TCP.
+func ProduceJSON[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Div {
+	var zero ProduceResult
+	var payload [MaxTypedPayload]byte
+	pn, err := EncodeJSONRecord[T](val, payload[:])
+	if err != nil {
+		return zero, err
+	}
+	return c.Produce(conn, topic, partition, key, payload[:pn])
+}
+
+// ProduceProto serializes `*T` as Protobuf v2/v3 and sends it as a KIP-98 RecordBatch v2 message over TCP.
+func ProduceProto[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Div {
+	var zero ProduceResult
+	var payload [MaxTypedPayload]byte
+	pn, err := EncodeProtoRecord[T](val, payload[:])
+	if err != nil {
+		return zero, err
+	}
+	return c.Produce(conn, topic, partition, key, payload[:pn])
+}

@@ -1,0 +1,15 @@
+syntax = "proto2";
+package trading;
+
+message TradeEvent {
+  required uint64 trade_id = 1;
+  required string symbol = 2;
+  optional sint64 price_cents = 3;
+  optional uint32 qty = 4;
+  extensions 100 to 199;
+}
+
+extend TradeEvent {
+  optional uint64 venue_id = 100;
+  optional string desk_tag = 101;
+}

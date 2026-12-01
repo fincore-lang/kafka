@@ -1,0 +1,102 @@
+package kafka
+
+import (
+	"std/core"
+	"std/strings"
+	"std/testing"
+	pb "github.com/fincore-lang/protobuf"
+)
+
+const tradeProto = embed("testdata/trade_v2.proto")
+
+// Synthesize TradeEvent directly from the embedded .proto at compile time!
+type TradeEvent = El(pb.Message(tradeProto, "TradeEvent"))
+
+const ExtVenue = pb.Extension(tradeProto, "TradeEvent", "venue_id")
+const ExtDesk = pb.Extension(tradeProto, "TradeEvent", "desk_tag")
+
+type alertJSON struct {
+	Account u64      `json:"account"`
+	Score   i64      `json:"score"`
+	Symbol  [16]byte `json:"symbol"`
+	Urgent  bool     `json:"urgent"`
+}
+
+func TestTypedJSONKafkaRecordRoundTrip(t *testing.T) {
+	var a alertJSON
+	a.Account = 9001
+	a.Score = -42
+	a.Urgent = true
+	sym := strView("BTCUSD")
+	for i := usize(0); i < len(sym); i++ {
+		a.Symbol[i] = sym[i]
+	}
+
+	var raw [512]byte
+	n, errE := EncodeJSONRecord[alertJSON](&a, raw[:])
+	t.Assert(errE == nil && n > 20, "EncodeJSONRecord succeeds")
+
+	var reqBuf [1024]byte
+	reqN, errP := EncodeProduceJSONReq[alertJSON](reqBuf[:], 11, "finc-kafka", "alerts", 0, strView("k1"), &a)
+	t.Assert(errP == nil && reqN > 80 && getBE32(reqBuf[:], 0) == u32(reqN-4), "EncodeProduceJSONReq framed")
+
+	var fresp [1024]byte
+	frn := EncodeFetchRespFrame(fresp[:], 11, "alerts", 0, 100, 99, strView("k1"), raw[:n])
+	var batch FetchBatch
+	okF := ParseFetchResp(fresp[4:frn], &batch)
+	t.Assert(okF && batch.Count == 1, "ParseFetchResp decoded JSON record")
+
+	var got alertJSON
+	errD := DecodeFetchedJSON[alertJSON](fresp[4:frn], batch.Recs[0], &got)
+	t.Assert(errD == nil, "DecodeFetchedJSON succeeds")
+	t.AssertEqUint(got.Account, 9001, "account preserved")
+	t.AssertEqInt(got.Score, -42, "score preserved")
+	t.Assert(got.Urgent, "urgent preserved")
+	t.Assert(strings.EqualStr(core.ByteArrayTrimNul(got.Symbol[:]), "BTCUSD"), "symbol preserved")
+}
+
+func TestTypedProto2ExtensionKafkaRecordRoundTrip(t *testing.T) {
+	t.AssertEqUint(u64(ExtVenue.FieldNum), 100, "proto2 extension venue_id resolved")
+	t.AssertEqUint(u64(ExtDesk.FieldNum), 101, "proto2 extension desk_tag resolved")
+
+	var ev TradeEvent
+	ev.trade_id = 777001
+	copy(ev.symbol[:], strBytes("ETHUSD"))
+	ev.price_cents = -12500
+	ev.qty = 5
+	pb.MarkFieldPresent[TradeEvent](&ev, 3)
+	pb.MarkFieldPresent[TradeEvent](&ev, 4)
+
+	t.Assert(pb.SetExtU64[TradeEvent](&ev, ExtVenue, 4242) == nil, "SetExtU64 venue_id")
+	t.Assert(pb.SetExtBytes[TradeEvent](&ev, ExtDesk, strView("EMEA-EQ")) == nil, "SetExtBytes desk_tag")
+
+	var raw [1024]byte
+	n, errE := EncodeProtoRecord[TradeEvent](&ev, raw[:])
+	t.Assert(errE == nil && n > 10, "EncodeProtoRecord succeeds")
+
+	var reqBuf [2048]byte
+	reqN, errP := EncodeProduceProtoReq[TradeEvent](reqBuf[:], 22, "finc-kafka", "trades", 1, strView("ETHUSD"), &ev)
+	t.Assert(errP == nil && reqN > 80 && getBE32(reqBuf[:], 0) == u32(reqN-4), "EncodeProduceProtoReq framed")
+
+	var fresp [2048]byte
+	frn := EncodeFetchRespFrame(fresp[:], 22, "trades", 1, 501, 500, strView("ETHUSD"), raw[:n])
+	var batch FetchBatch
+	okF := ParseFetchResp(fresp[4:frn], &batch)
+	t.Assert(okF && batch.Count == 1, "ParseFetchResp decoded Proto2 record with CRC-32C")
+
+	var got TradeEvent
+	errD := DecodeFetchedProto[TradeEvent](fresp[4:frn], batch.Recs[0], &got)
+	t.Assert(errD == nil, "DecodeFetchedProto succeeds")
+	t.AssertEqUint(got.trade_id, 777001, "trade_id preserved")
+	t.Assert(strings.EqualStr(core.ByteArrayTrimNul(got.symbol[:]), "ETHUSD"), "symbol preserved")
+	t.AssertEqInt(got.price_cents, -12500, "sint64 price_cents preserved")
+	t.AssertEqUint(u64(got.qty), 5, "qty preserved")
+	t.Assert(pb.HasField[TradeEvent](&got, 3), "proto2 optional presence bit preserved")
+
+	vID, okV := pb.GetExtU64[TradeEvent](&got, ExtVenue)
+	t.Assert(okV && vID == 4242, "proto2 extension venue_id preserved across Kafka RecordBatch v2")
+
+	var deskBuf [32]byte
+	dn, okDesk := pb.GetExtBytes[TradeEvent](&got, ExtDesk, deskBuf[:])
+	t.Assert(okDesk && strings.EqualStr(deskBuf[:dn], "EMEA-EQ"), "proto2 extension desk_tag preserved across Kafka RecordBatch v2")
+}
