@@ -4,6 +4,14 @@
 // checksums — isolated to `Net, Div` ONLY (zero FS/Exec/Env/Unsafe).
 package kafka with Net, Div
 
+// ApiKey identifies an Apache Kafka binary protocol RPC.
+type ApiKey enum i16 {
+	Produce     = 0
+	Fetch       = 1
+	Metadata    = 3
+	ApiVersions = 18
+}
+
 const (
 	ApiProduce     i16 = 0
 	ApiFetch       i16 = 1
@@ -50,9 +58,9 @@ func getBE64(src const []byte, off usize) u64 {
 // mandated by Kafka KIP-98 RecordBatch v2 (magic=2) and Redpanda.
 func CRC32C(data const []byte) u32 {
 	var crc u32 = 0xffffffff
-	for i := usize(0); i < len(data); i++ {
-		crc ^= u32(data[i])
-		for b := u32(0); b < 8; b++ {
+	for _, b := range data {
+		crc ^= u32(b)
+		for range 8 {
 			if (crc & 1) != 0 {
 				crc = (crc >> 1) ^ 0x82f63b78
 			} else {
@@ -71,7 +79,7 @@ func putVarint(dst []byte, pos usize, v i64) usize {
 	} else {
 		u = u64(v) << 1
 	}
-	for step := usize(0); step < 10; step++ {
+	for range 10 {
 		if pos >= len(dst) {
 			return pos
 		}
