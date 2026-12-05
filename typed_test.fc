@@ -61,7 +61,7 @@ func TestTypedProto2ExtensionKafkaRecordRoundTrip(t *testing.T) {
 
 	var ev TradeEvent
 	ev.trade_id = 777001
-	copy(ev.symbol[:], strBytes("ETHUSD"))
+	copy(ev.symbol[:], strView("ETHUSD"))
 	ev.price_cents = -12500
 	ev.qty = 5
 	pb.MarkFieldPresent[TradeEvent](&ev, 3)
