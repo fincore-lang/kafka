@@ -21,7 +21,7 @@ const tradeProto = embed("trade_v2.proto")
 type TradeEvent = El(pb.Message(tradeProto, "TradeEvent"))
 
 func send(c *kafka.Client, conn *Conn, ev const *TradeEvent) error with Div {
-    _, err := kafka.ProduceProto[TradeEvent](c, conn, "trades", 0, strView("ETHUSD"), ev)
+    _, err := kafka.ProduceProto[TradeEvent](c, conn, "trades", 0, const []byte("ETHUSD"), ev)
     return err
 }
 ```

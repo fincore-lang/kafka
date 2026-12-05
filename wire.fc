@@ -122,7 +122,7 @@ func getVarint(src const []byte, pos usize, end usize) (i64, usize, bool) {
 }
 
 func putKafkaStr(dst []byte, pos usize, s string) usize {
-	b := strView(s)
+	b := const []byte(s)
 	if pos+2+len(b) > len(dst) {
 		return pos
 	}

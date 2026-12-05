@@ -27,7 +27,7 @@ func TestTypedJSONKafkaRecordRoundTrip(t *testing.T) {
 	a.Account = 9001
 	a.Score = -42
 	a.Urgent = true
-	sym := strView("BTCUSD")
+	sym := const []byte("BTCUSD")
 	for i := usize(0); i < len(sym); i++ {
 		a.Symbol[i] = sym[i]
 	}
@@ -37,11 +37,11 @@ func TestTypedJSONKafkaRecordRoundTrip(t *testing.T) {
 	t.Assert(errE == nil && n > 20, "EncodeJSONRecord succeeds")
 
 	var reqBuf [1024]byte
-	reqN, errP := EncodeProduceJSONReq[alertJSON](reqBuf[:], 11, "finc-kafka", "alerts", 0, strView("k1"), &a)
+	reqN, errP := EncodeProduceJSONReq[alertJSON](reqBuf[:], 11, "finc-kafka", "alerts", 0, const []byte("k1"), &a)
 	t.Assert(errP == nil && reqN > 80 && getBE32(reqBuf[:], 0) == u32(reqN-4), "EncodeProduceJSONReq framed")
 
 	var fresp [1024]byte
-	frn := EncodeFetchRespFrame(fresp[:], 11, "alerts", 0, 100, 99, strView("k1"), raw[:n])
+	frn := EncodeFetchRespFrame(fresp[:], 11, "alerts", 0, 100, 99, const []byte("k1"), raw[:n])
 	var batch FetchBatch
 	okF := ParseFetchResp(fresp[4:frn], &batch)
 	t.Assert(okF && batch.Count == 1, "ParseFetchResp decoded JSON record")
@@ -61,25 +61,25 @@ func TestTypedProto2ExtensionKafkaRecordRoundTrip(t *testing.T) {
 
 	var ev TradeEvent
 	ev.trade_id = 777001
-	copy(ev.symbol[:], strView("ETHUSD"))
+	copy(ev.symbol[:], const []byte("ETHUSD"))
 	ev.price_cents = -12500
 	ev.qty = 5
 	pb.MarkFieldPresent[TradeEvent](&ev, 3)
 	pb.MarkFieldPresent[TradeEvent](&ev, 4)
 
 	t.Assert(pb.SetExtU64[TradeEvent](&ev, ExtVenue, 4242) == nil, "SetExtU64 venue_id")
-	t.Assert(pb.SetExtBytes[TradeEvent](&ev, ExtDesk, strView("EMEA-EQ")) == nil, "SetExtBytes desk_tag")
+	t.Assert(pb.SetExtBytes[TradeEvent](&ev, ExtDesk, const []byte("EMEA-EQ")) == nil, "SetExtBytes desk_tag")
 
 	var raw [1024]byte
 	n, errE := EncodeProtoRecord[TradeEvent](&ev, raw[:])
 	t.Assert(errE == nil && n > 10, "EncodeProtoRecord succeeds")
 
 	var reqBuf [2048]byte
-	reqN, errP := EncodeProduceProtoReq[TradeEvent](reqBuf[:], 22, "finc-kafka", "trades", 1, strView("ETHUSD"), &ev)
+	reqN, errP := EncodeProduceProtoReq[TradeEvent](reqBuf[:], 22, "finc-kafka", "trades", 1, const []byte("ETHUSD"), &ev)
 	t.Assert(errP == nil && reqN > 80 && getBE32(reqBuf[:], 0) == u32(reqN-4), "EncodeProduceProtoReq framed")
 
 	var fresp [2048]byte
-	frn := EncodeFetchRespFrame(fresp[:], 22, "trades", 1, 501, 500, strView("ETHUSD"), raw[:n])
+	frn := EncodeFetchRespFrame(fresp[:], 22, "trades", 1, 501, 500, const []byte("ETHUSD"), raw[:n])
 	var batch FetchBatch
 	okF := ParseFetchResp(fresp[4:frn], &batch)
 	t.Assert(okF && batch.Count == 1, "ParseFetchResp decoded Proto2 record with CRC-32C")

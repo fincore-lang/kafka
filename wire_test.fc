@@ -7,7 +7,7 @@ import (
 
 func TestKafkaCRC32CAndWireV2Frames(t *testing.T) {
 	// Official Castagnoli CRC-32C check vector: "123456789" -> 0xE3069283
-	t.AssertEqUint(u64(CRC32C(strView("123456789"))), 0xe3069283, "Castagnoli CRC-32C standard vector")
+	t.AssertEqUint(u64(CRC32C(const []byte("123456789"))), 0xe3069283, "Castagnoli CRC-32C standard vector")
 
 	// Zigzag varint round-trip checks
 	var vb [16]byte
@@ -32,7 +32,7 @@ func TestKafkaCRC32CAndWireV2Frames(t *testing.T) {
 	t.Assert(mn > 20 && getBE32(buf[:], 0) == u32(mn-4), "Metadata framing valid")
 
 	// Produce v3 (RecordBatch magic=2) request + response round-trip
-	pn := EncodeProduceReq(buf[:], 7, "finc-streams", "fraud-alerts", 0, strView("acc20"), strView("{\"alert\":20,\"w\":1}"))
+	pn := EncodeProduceReq(buf[:], 7, "finc-streams", "fraud-alerts", 0, const []byte("acc20"), const []byte("{\"alert\":20,\"w\":1}"))
 	t.Assert(pn > 80 && getBE32(buf[:], 0) == u32(pn-4), "Produce v3 request framed")
 	t.AssertEqUint(u64(getBE16(buf[:], 6)), 3, "Produce API version == 3")
 
@@ -47,7 +47,7 @@ func TestKafkaCRC32CAndWireV2Frames(t *testing.T) {
 	t.AssertEqUint(u64(getBE16(buf[:], 6)), 4, "Fetch API version == 4")
 
 	var fresp [512]byte
-	frn := EncodeFetchRespFrame(fresp[:], 8, "transfers", 0, 11, 10, strView("k10"), strView("{\"kind\":\"transfer\",\"from\":10,\"to\":20}"))
+	frn := EncodeFetchRespFrame(fresp[:], 8, "transfers", 0, 11, 10, const []byte("k10"), const []byte("{\"kind\":\"transfer\",\"from\":10,\"to\":20}"))
 	var batch FetchBatch
 	okF := ParseFetchResp(fresp[4:frn], &batch)
 	t.Assert(okF && batch.CorrID == 8 && batch.Count == 1 && batch.NextOffset == 11, "Fetch v4 response decoded")
