@@ -2,7 +2,7 @@
 // TCP wire protocol client (ApiVersions v0, Metadata v0, Produce v3, Fetch v4)
 // with KIP-98 RecordBatch v2 (magic=2), zigzag varints, and Castagnoli CRC-32C
 // checksums — isolated to `Net, Div` ONLY (zero FS/Exec/Env/Unsafe).
-package kafka with Net, Div
+package kafka with Net, Guarded
 
 // ApiKey identifies an Apache Kafka binary protocol RPC.
 type ApiKey enum i16 {
@@ -517,11 +517,11 @@ func (c *Client) Init() {
 }
 
 // Dial opens a TCP connection to a Kafka or Redpanda broker (`host_ip:9092`).
-func Dial(net Net, addr string) (Conn, error) with Div {
+func Dial(net Net, addr string) (Conn, error) with Guarded {
 	return net.DialTCP(addr)
 }
 
-func writeAll(conn *Conn, data const []byte) error with Div {
+func writeAll(conn *Conn, data const []byte) error with Guarded {
 	for rem := data; len(rem) > 0; {
 		n := (*conn).Write(rem)?
 		if n == 0 {
@@ -532,7 +532,7 @@ func writeAll(conn *Conn, data const []byte) error with Div {
 	return nil
 }
 
-func readExact(conn *Conn, dst []byte) error with Div {
+func readExact(conn *Conn, dst []byte) error with Guarded {
 	got := usize(0)
 	for got < len(dst) {
 		n := (*conn).Read(dst[got:])?
@@ -544,7 +544,7 @@ func readExact(conn *Conn, dst []byte) error with Div {
 	return nil
 }
 
-func (c *Client) roundTrip(conn *Conn, reqLen usize) (usize, error) with Div {
+func (c *Client) roundTrip(conn *Conn, reqLen usize) (usize, error) with Guarded {
 	writeAll(conn, c.TxBuf[:reqLen])?
 	var lenHdr [4]byte
 	readExact(conn, lenHdr[:])?
@@ -557,7 +557,7 @@ func (c *Client) roundTrip(conn *Conn, reqLen usize) (usize, error) with Div {
 }
 
 // Produce sends one RecordBatch v2 message to `(topic, partition)` over TCP.
-func (c *Client) Produce(conn *Conn, topic string, partition i32, key const []byte, val const []byte) (ProduceResult, error) with Div {
+func (c *Client) Produce(conn *Conn, topic string, partition i32, key const []byte, val const []byte) (ProduceResult, error) with Guarded {
 	var zero ProduceResult
 	cid := c.CorrSeq
 	c.CorrSeq++
@@ -578,7 +578,7 @@ func (c *Client) Produce(conn *Conn, topic string, partition i32, key const []by
 
 // Fetch retrieves RecordBatch v2 messages from `(topic, partition)` starting at `offset`.
 // Slices inside `batch` point into `c.RxBuf[:rxLen]`!
-func (c *Client) Fetch(conn *Conn, topic string, partition i32, offset i64, maxWaitMs i32, batch *FetchBatch) (usize, error) with Div {
+func (c *Client) Fetch(conn *Conn, topic string, partition i32, offset i64, maxWaitMs i32, batch *FetchBatch) (usize, error) with Guarded {
 	cid := c.CorrSeq
 	c.CorrSeq++
 	n := EncodeFetchReq(c.TxBuf[:], cid, "finc-kafka", topic, partition, offset, maxWaitMs, 32768)

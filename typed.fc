@@ -1,7 +1,7 @@
 // Comptime-typed Kafka record codecs over std/json and github.com/fincore-lang/protobuf.
 // Pure encode/decode helpers are Layer-2 provably total with zero heap allocations
 // and zero unsafe; TCP produce helpers inherit `with Div` from Client.Produce.
-package kafka with Net, Div
+package kafka with Net, Guarded
 
 import (
 	"std/json"
@@ -91,7 +91,7 @@ func EncodeProduceProtoReq[T any](dst []byte, corrID i32, clientID string, topic
 }
 
 // ProduceJSON serializes `*T` as JSON and sends it as a KIP-98 RecordBatch v2 message over TCP.
-func ProduceJSON[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Div {
+func ProduceJSON[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Guarded {
 	var zero ProduceResult
 	var payload [MaxTypedPayload]byte
 	pn, err := EncodeJSONRecord[T](val, payload[:])
@@ -102,7 +102,7 @@ func ProduceJSON[T any](c *Client, conn *Conn, topic string, partition i32, key 
 }
 
 // ProduceProto serializes `*T` as Protobuf v2/v3 and sends it as a KIP-98 RecordBatch v2 message over TCP.
-func ProduceProto[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Div {
+func ProduceProto[T any](c *Client, conn *Conn, topic string, partition i32, key const []byte, val const *T) (ProduceResult, error) with Guarded {
 	var zero ProduceResult
 	var payload [MaxTypedPayload]byte
 	pn, err := EncodeProtoRecord[T](val, payload[:])
