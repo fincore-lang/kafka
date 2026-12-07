@@ -10,7 +10,7 @@ import (
 const tradeProto = embed("testdata/trade_v2.proto")
 
 // Synthesize TradeEvent directly from the embedded .proto at compile time!
-type TradeEvent = El(pb.Message(tradeProto, "TradeEvent"))
+type TradeEvent = pb.Message(tradeProto, "TradeEvent")
 
 const ExtVenue = pb.Extension(tradeProto, "TradeEvent", "venue_id")
 const ExtDesk = pb.Extension(tradeProto, "TradeEvent", "desk_tag")

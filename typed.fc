@@ -1,6 +1,6 @@
 // Comptime-typed Kafka record codecs over std/json and github.com/fincore-lang/protobuf.
 // Pure encode/decode helpers are Layer-2 provably total with zero heap allocations
-// and zero unsafe; TCP produce helpers inherit `with Div` from Client.Produce.
+// and zero unsafe; TCP produce helpers inherit `with Guarded` from Client.Produce.
 package kafka with Net, Guarded
 
 import (
